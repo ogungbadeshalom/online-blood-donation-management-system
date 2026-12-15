@@ -3,7 +3,7 @@
 # 🩸 Online Blood Donation Management System (OBDMS)
 
 An **Online Blood Donation Management System (OBDMS)** designed to efficiently manage blood donors, recipients, blood inventory, and donation records.
-This system helps hospitals, blood banks, and administrators easily track available blood units and connect donors with recipients in need.
+This system helps hospitals, blood banks, and administrators easily track available blood units and connect donors with recipients in need. Includes full JWT authentication, role-based access control, and email verification.
 
 ---
 
@@ -14,13 +14,15 @@ This system helps hospitals, blood banks, and administrators easily track availa
 * **React**
 * **Vite**
 * **JavaScript**
-* **CSS / Tailwind (optional)**
+* **CSS / Tailwind**
 
 ### Backend
 
 * **Node.js**
 * **Express.js**
 * **REST API**
+* **Sequelize (ORM)**
+* **JWT auth + bcrypt password hashing**
 
 ### Database
 
@@ -68,7 +70,9 @@ OBDMS/
 │   │   ├── controllers/
 │   │   ├── routes/
 │   │   ├── models/
-│   │   └── config/
+│   │   ├── config/
+│   │   └── utils/       # mailer, error policy
+│   ├── .env.example
 │   ├── package.json
 │   └── server.js
 │
@@ -82,8 +86,8 @@ OBDMS/
 ### 1️⃣ Clone the Repository
 
 ```bash
-git clone https://github.com/your-username/obdms.git
-cd obdms
+git clone https://github.com/ogungbadeshalom/online-blood-donation-management-system.git
+cd online-blood-donation-management-system
 ```
 
 ---
@@ -99,7 +103,13 @@ npm install
 
 ### 3️⃣ Create Environment Variables
 
-Create a `.env` file in the `backend` folder:
+Copy the example file and fill in your values:
+
+```bash
+cp .env.example .env
+```
+
+Then edit `.env` (at minimum set `DB_PASSWORD` and a unique `JWT_SECRET`):
 
 ```env
 PORT=5000
@@ -108,7 +118,14 @@ DB_PORT=5432
 DB_NAME=blood_donation_db
 DB_USER=postgres
 DB_PASSWORD=your_password
+JWT_SECRET=change_me_to_a_long_random_string
 ```
+
+> **Email verification:** leave `SMTP_*` blank to run without email — the
+> verification link is then logged to the server console and returned in the
+> registration response (dev convenience). Configure a real SMTP server
+> (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) for production so the
+> verification email is sent. See `.env.example` for all options.
 
 ---
 
@@ -183,7 +200,15 @@ cd frontend
 npm install
 ```
 
-### 5️⃣ Start Frontend Development Server
+### 5️⃣ Create Frontend Environment
+
+```bash
+cp .env.example .env
+```
+
+(`VITE_API_URL` is only used for production builds — in dev, Vite proxies `/api` to the backend automatically.)
+
+### 6️⃣ Start Frontend Development Server
 
 ```bash
 npm run dev
@@ -191,7 +216,7 @@ npm run dev
 
 Frontend will run on:
 
-```
+```bash
 http://localhost:5173
 ```
 
@@ -199,29 +224,51 @@ http://localhost:5173
 
 ## 🔗 API & Frontend Connection
 
-Ensure the frontend API base URL points to the backend:
+In development, Vite proxies all `/api` requests to the backend (see
+`frontend/vite.config.js`), so the frontend calls relative paths like
+`/api/v1/auth/login`. For production builds, set `VITE_API_URL` in
+`frontend/.env` to the backend origin, e.g.:
 
-```js
-const API_BASE_URL = "http://localhost:5000/api";
+```env
+VITE_API_URL=http://localhost:5000
 ```
+
+Backend API base: `http://localhost:5000/api/v1` — endpoints include:
+
+* `POST /auth/register` · `POST /auth/login` · `GET /auth/verify/:token` · `GET /auth/me`
+* `GET /donors` · `GET /donors/eligible` · `GET /donors/:id` · `PUT /donors/:id` · `GET /donors/:id/history`
+* `GET /inventory` · `GET /inventory/stats` · `GET /inventory/expiring` · `POST /inventory` · `PUT /inventory/:id` · `DELETE /inventory/:id`
+* `GET /requests` · `POST /requests` · `PUT /requests/:id/approve` · `PUT /requests/:id/reject` · `DELETE /requests/:id`
 
 ---
 
 ## 🔐 Environment & Security Notes
 
-* Never commit `.env` files to GitHub
-* Use strong database passwords
-* Enable CORS properly in backend
+* Never commit `.env` files to GitHub (both `.env.example` files are the documented templates)
+* Use a long random `JWT_SECRET` per deployment
+* Passwords are hashed with bcrypt (10 rounds) via Sequelize model hooks
+* Error responses never expose internal details in production — logs keep the real message
+* Inventory approvals lock the affected unit rows, so concurrent approvals can't oversell stock
+
+---
+
+## ✅ Implemented Features
+
+* JWT authentication (register → login → verified token)
+* Role-based access control (donor / recipient / admin), enforced per route
+* Email verification (SMTP when configured; dev link fallback otherwise)
+* Donor eligibility tracking (`isEligible`, `daysUntilEligible`)
+* Blood stock with expiration dates + FIFO stock deduction on approval
+* Request approve/reject flow with stock-availability guard
 
 ---
 
 ## 📌 Future Improvements
 
-* Authentication (JWT)
-* Role-based access control
-* Email notifications
-* Mobile-friendly UI
+* Mobile-friendly UI polish
 * Deployment with Docker
+* Email notifications for request status changes
+* Password reset flow
 
 ---
 
