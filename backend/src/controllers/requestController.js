@@ -41,7 +41,7 @@ exports.getRequests = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch requests',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -69,7 +69,7 @@ exports.createRequest = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to create request',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -99,19 +99,25 @@ exports.approveRequest = async (req, res) => {
       });
     }
 
-    // Check inventory availability
-    const availableUnits = await BloodInventory.count({
+    // Check inventory availability: lock the candidate rows themselves
+    // (SELECT ... FOR UPDATE on rows — Postgres forbids FOR UPDATE on
+    // aggregates). Two concurrent approvals serialize on the row lock, so
+    // the count below cannot oversell.
+    const candidateUnits = await BloodInventory.findAll({
       where: {
         blood_group: request.blood_group,
         status: 'available'
-      }
+      },
+      order: [['expiration_date', 'ASC']],
+      lock: transaction.LOCK.UPDATE,
+      transaction
     });
 
-    if (availableUnits < request.units_needed) {
+    if (candidateUnits.length < request.units_needed) {
       await transaction.rollback();
       return res.status(400).json({
         success: false,
-        message: `Insufficient stock. Available: ${availableUnits}, Needed: ${request.units_needed}`
+        message: `Insufficient stock. Available: ${candidateUnits.length}, Needed: ${request.units_needed}`
       });
     }
 
@@ -122,17 +128,8 @@ exports.approveRequest = async (req, res) => {
     request.admin_notes = admin_notes || '';
     await request.save({ transaction });
 
-    // Mark blood units as used
-    const unitsToUse = await BloodInventory.findAll({
-      where: {
-        blood_group: request.blood_group,
-        status: 'available'
-      },
-      limit: request.units_needed,
-      order: [['expiration_date', 'ASC']],
-      transaction
-    });
-
+    // Mark the locked units as used (FIFO by expiry — first units_needed rows)
+    const unitsToUse = candidateUnits.slice(0, request.units_needed);
     for (const unit of unitsToUse) {
       unit.status = 'used';
       await unit.save({ transaction });
@@ -150,7 +147,7 @@ exports.approveRequest = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to approve request',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -190,7 +187,7 @@ exports.rejectRequest = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to reject request',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -233,7 +230,7 @@ exports.cancelRequest = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to cancel request',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };

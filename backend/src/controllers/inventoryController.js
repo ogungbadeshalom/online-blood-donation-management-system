@@ -1,5 +1,6 @@
 const { BloodInventory, Donor } = require('../models');
 const { Op } = require('sequelize');
+const { sequelize } = require('../config/database');
 
 // Get all inventory with filters
 exports.getInventory = async (req, res) => {
@@ -33,7 +34,7 @@ exports.getInventory = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch inventory',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -86,7 +87,7 @@ exports.addBloodUnit = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to add blood unit',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -118,7 +119,7 @@ exports.updateBloodUnit = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to update blood unit',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -146,7 +147,7 @@ exports.deleteBloodUnit = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to delete blood unit',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -176,7 +177,7 @@ exports.getExpiringUnits = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch expiring units',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -185,33 +186,39 @@ exports.getExpiringUnits = async (req, res) => {
 exports.getStockStats = async (req, res) => {
   try {
     const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
-    
-    const stats = await Promise.all(
-      bloodGroups.map(async (group) => {
-        const count = await BloodInventory.count({
-          where: {
-            blood_group: group,
-            status: 'available'
-          }
-        });
-        
-        return {
-          blood_group: group,
-          available_units: count,
-          status: count < 5 ? 'low' : count < 10 ? 'medium' : 'good'
-        };
-      })
-    );
+
+    // One grouped query instead of 8 sequential count() calls.
+    const rows = await BloodInventory.findAll({
+      attributes: ['blood_group', [sequelize.fn('COUNT', sequelize.col('unit_id')), 'count']],
+      where: { status: 'available' },
+      group: ['blood_group'],
+      raw: true
+    });
+
+    const counts = {};
+    for (const r of rows) {
+      counts[r.blood_group] = Number(r.count) || 0;
+    }
+
+    const stats = bloodGroups.map((group) => {
+      const count = counts[group] || 0;
+      return {
+        blood_group: group,
+        available_units: count,
+        status: count < 5 ? 'low' : count < 10 ? 'medium' : 'good'
+      };
+    });
 
     res.status(200).json({
       success: true,
       data: stats
     });
   } catch (error) {
+    console.error('Failed to fetch stock statistics:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to fetch stock statistics',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };

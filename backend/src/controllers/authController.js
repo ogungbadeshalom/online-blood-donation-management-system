@@ -2,6 +2,7 @@ const { User, Donor } = require('../models');
 const jwtConfig = require('../config/jwt');
 const crypto = require('crypto');
 const { sequelize } = require('../config/database');
+const { sendVerificationEmail } = require('../utils/mailer');
 
 // Register new user
 exports.register = async (req, res) => {
@@ -49,6 +50,11 @@ exports.register = async (req, res) => {
 
     await transaction.commit();
 
+    // Fire the verification email AFTER commit (a failed send must not roll
+    // back a successful registration; the link is also in the response for
+    // dev/local setups without SMTP).
+    const mail = await sendVerificationEmail(user.email, verificationToken);
+
     res.status(201).json({
       success: true,
       message: 'Registration successful. Please verify your email.',
@@ -56,7 +62,11 @@ exports.register = async (req, res) => {
         user_id: user.user_id,
         email: user.email,
         role: user.role
-      }
+      },
+      // Development convenience: expose the verification link when SMTP is
+      // not configured so the flow is usable locally. Never send when SMTP
+      // was actually used.
+      ...(mail.sent ? {} : { verification_link: mail.url })
     });
   } catch (error) {
     await transaction.rollback();
@@ -64,7 +74,7 @@ exports.register = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Registration failed',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -112,7 +122,7 @@ exports.login = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Login failed',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -142,7 +152,7 @@ exports.getProfile = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch profile',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -172,7 +182,7 @@ exports.verifyEmail = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Verification failed',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };

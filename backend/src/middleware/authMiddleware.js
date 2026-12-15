@@ -51,7 +51,7 @@ const authMiddleware = async (req, res, next) => {
     res.status(500).json({
       success: false,
       message: 'Authentication failed.',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };

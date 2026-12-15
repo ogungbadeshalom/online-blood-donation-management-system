@@ -41,7 +41,7 @@ exports.searchDonors = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to search donors',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -77,7 +77,7 @@ exports.getDonorById = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch donor',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -125,7 +125,7 @@ exports.updateDonor = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to update donor',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -149,7 +149,7 @@ exports.getDonationHistory = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch donation history',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
@@ -175,7 +175,7 @@ exports.getEligibleDonors = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch eligible donors',
-      error: error.message
+      error: (process.env.NODE_ENV === 'development' ? error.message : undefined)
     });
   }
 };
